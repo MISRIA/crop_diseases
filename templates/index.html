@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Powered Crop Disease Detection</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🌱 AI Powered Crop Disease Detection</h1>
+            <p class="subtitle">Identify crop diseases quickly and accurately using artificial intelligence</p>
+        </header>
+
+        <main>
+            <div class="upload-section">
+                <div class="upload-box" id="uploadBox">
+                    <div class="upload-icon">📤</div>
+                    <h2>Upload Leaf Image</h2>
+                    <p>Drag and drop your image here or click to browse</p>
+                    <input type="file" id="fileInput" accept="image/*" hidden>
+                    <button class="upload-btn" onclick="document.getElementById('fileInput').click()">
+                        Choose Image
+                    </button>
+                    <div class="file-info" id="fileInfo"></div>
+                </div>
+                
+                <div class="preview-section" id="previewSection" style="display: none;">
+                    <div class="image-preview">
+                        <img id="previewImage" src="" alt="Preview">
+                        <button class="remove-btn" onclick="removeImage()">✕</button>
+                    </div>
+                    <button class="analyze-btn" id="analyzeBtn" onclick="analyzeImage()">
+                        🔍 Analyze Disease
+                    </button>
+                </div>
+            </div>
+
+            <div class="loading-section" id="loadingSection" style="display: none;">
+                <div class="spinner"></div>
+                <p>Analyzing image...</p>
+            </div>
+
+            <div class="result-section" id="resultSection" style="display: none;">
+                <div class="result-card">
+                    <div class="result-header">
+                        <h2>Detection Result</h2>
+                        <div class="confidence-badge" id="confidenceBadge"></div>
+                    </div>
+                    
+                    <div class="disease-info">
+                        <h3 id="diseaseName"></h3>
+                        <p class="disease-key" id="diseaseKey"></p>
+                    </div>
+
+                    <div class="info-section">
+                        <div class="info-item">
+                            <h4>📋 Symptoms</h4>
+                            <p id="symptoms"></p>
+                        </div>
+
+                        <div class="info-item">
+                            <h4>💊 Treatment Recommendations</h4>
+                            <ul id="treatmentList"></ul>
+                        </div>
+
+                        <div class="info-item">
+                            <h4>🛡️ Prevention Measures</h4>
+                            <ul id="preventionList"></ul>
+                        </div>
+                    </div>
+
+                    <button class="new-analysis-btn" onclick="resetAnalysis()">
+                        🔄 Analyze Another Image
+                    </button>
+                </div>
+            </div>
+
+            <div class="error-section" id="errorSection" style="display: none;">
+                <div class="error-card">
+                    <div class="error-icon">⚠️</div>
+                    <h3>Error</h3>
+                    <p id="errorMessage"></p>
+                    <button class="retry-btn" onclick="resetAnalysis()">Try Again</button>
+                </div>
+            </div>
+        </main>
+
+        <footer>
+            <p>Powered by AI & Machine Learning | Helping farmers protect their crops</p>
+        </footer>
+    </div>
+
+    <script>
+        const fileInput = document.getElementById('fileInput');
+        const uploadBox = document.getElementById('uploadBox');
+        const previewSection = document.getElementById('previewSection');
+        const previewImage = document.getElementById('previewImage');
+        const fileInfo = document.getElementById('fileInfo');
+        const resultSection = document.getElementById('resultSection');
+        const errorSection = document.getElementById('errorSection');
+        const loadingSection = document.getElementById('loadingSection');
+
+        // Drag and drop functionality
+        uploadBox.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadBox.classList.add('drag-over');
+        });
+
+        uploadBox.addEventListener('dragleave', () => {
+            uploadBox.classList.remove('drag-over');
+        });
+
+        uploadBox.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadBox.classList.remove('drag-over');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        function handleFile(file) {
+            if (!file.type.startsWith('image/')) {
+                showError('Please select an image file');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                previewImage.src = e.target.result;
+                fileInfo.textContent = file.name;
+                uploadBox.style.display = 'none';
+                previewSection.style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function removeImage() {
+            fileInput.value = '';
+            previewImage.src = '';
+            fileInfo.textContent = '';
+            uploadBox.style.display = 'block';
+            previewSection.style.display = 'none';
+            resultSection.style.display = 'none';
+            errorSection.style.display = 'none';
+        }
+
+        async function analyzeImage() {
+            const file = fileInput.files[0];
+            if (!file) {
+                showError('Please select an image first');
+                return;
+            }
+
+            // Show loading
+            loadingSection.style.display = 'block';
+            resultSection.style.display = 'none';
+            errorSection.style.display = 'none';
+            document.getElementById('analyzeBtn').disabled = true;
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    displayResult(data.result);
+                } else {
+                    showError(data.error || 'Failed to analyze image');
+                }
+            } catch (error) {
+                showError('Network error: ' + error.message);
+            } finally {
+                loadingSection.style.display = 'none';
+                document.getElementById('analyzeBtn').disabled = false;
+            }
+        }
+
+        function displayResult(result) {
+            document.getElementById('diseaseName').textContent = result.name;
+            document.getElementById('diseaseKey').textContent = result.disease;
+            document.getElementById('confidenceBadge').textContent = `${result.confidence}% confidence`;
+            document.getElementById('symptoms').textContent = result.symptoms;
+
+            // Treatment list
+            const treatmentList = document.getElementById('treatmentList');
+            treatmentList.innerHTML = '';
+            if (result.treatment.length > 0) {
+                result.treatment.forEach(item => {
+                    const li = document.createElement('li');
+                    li.textContent = item;
+                    treatmentList.appendChild(li);
+                });
+            } else {
+                const li = document.createElement('li');
+                li.textContent = 'No specific treatment needed for healthy plants.';
+                li.style.fontStyle = 'italic';
+                treatmentList.appendChild(li);
+            }
+
+            // Prevention list
+            const preventionList = document.getElementById('preventionList');
+            preventionList.innerHTML = '';
+            result.prevention.forEach(item => {
+                const li = document.createElement('li');
+                li.textContent = item;
+                preventionList.appendChild(li);
+            });
+
+            resultSection.style.display = 'block';
+            errorSection.style.display = 'none';
+        }
+
+        function showError(message) {
+            document.getElementById('errorMessage').textContent = message;
+            errorSection.style.display = 'block';
+            resultSection.style.display = 'none';
+        }
+
+        function resetAnalysis() {
+            removeImage();
+        }
+    </script>
+</body>
+</html>
+
